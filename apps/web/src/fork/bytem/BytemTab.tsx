@@ -40,10 +40,14 @@ const MARKET_LIST = "https://bytem.app/markets/bytem-market-list.json";
 const LOAD_LIMIT = 100000;
 const DRAW_LIMIT = 500;
 const GRID_COLUMNS = 40;
-const MAP_FIELDS = "deid,label,class,schema,location";
+// The index answers each entry's DEID document; what the map reads (label, class, place) is inside it.
+const MAP_FIELDS = "deid_document";
 const FIT_MAX_ZOOM = 12;
 const FIT_PADDING = 32;
+// The map stays within the matches plus a margin of at least LOCK_MIN_PAD degrees, so a market of one country
+// still shows the continent around it and cannot be zoomed out to the whole world.
 const LOCK_MARGIN = 1.5;
+const LOCK_MIN_PAD = 20;
 const ICON_PX = 26;
 const ICON_ROW = 4;
 const SEARCH_DEBOUNCE_MS = 200;
@@ -129,25 +133,52 @@ async function callMarket<T>(market: string, path: string, init?: RequestInit): 
     return body?.data as T;
 }
 
-// The colour a schema's own map style gives its points, as on the PWA's map.
+/** A market's index, every match of `query` at once, as entries of that market. */
+export async function loadMarketIndex(market: string, query: string, signal?: AbortSignal): Promise<Entry[]> {
+    const params = new URLSearchParams({ fields: MAP_FIELDS, limit: String(LOAD_LIMIT) });
+    if (query) params.set("q", query);
+    const data = await callMarket<{ entries?: { deid_document?: Omit<Entry, "key" | "market"> }[] }>(
+        market,
+        `/api/index?${params}`,
+        { signal },
+    );
+    return (data?.entries ?? []).flatMap(({ deid_document: doc }) =>
+        doc?.deid && doc.class ? [{ ...doc, market, key: `${market} ${doc.deid}` }] : [],
+    );
+}
+
+/** The area the map is held to: the points' extent plus a margin, at least LOCK_MIN_PAD degrees on each side. */
+export function lockAround(points: [number, number][]): Area {
+    const lats = points.map(([lat]) => lat);
+    const lons = points.map(([, lon]) => lon);
+    const pad = Math.max(
+        LOCK_MIN_PAD,
+        Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lons) - Math.min(...lons)) * LOCK_MARGIN,
+    );
+    return {
+        south: Math.min(...lats) - pad,
+        west: Math.min(...lons) - pad,
+        north: Math.max(...lats) + pad,
+        east: Math.max(...lons) + pad,
+    };
+}
+
+// The colour a class's or a schema's `map` gives its data, as on the PWA's map: its one colour, or the first it
+// names. A document without `map` gives none.
 const styleColors = new Map<string, Promise<string | null>>();
-function schemaColor(schema: string): Promise<string | null> {
-    let color = styleColors.get(schema);
+function statedColor(url: string): Promise<string | null> {
+    let color = styleColors.get(url);
     if (!color) {
-        color = fetch(schema, { headers: { Accept: "application/json" } })
+        color = fetch(url, { headers: { Accept: "application/json" } })
             .then((res) => (res.ok ? res.json() : null))
-            .then((doc) => (typeof doc?.styleUrl === "string" ? fetch(doc.styleUrl).then((res) => res.json()) : null))
-            .then((style) => {
-                const rules: { type?: string; style?: { fillColor?: string; strokeColor?: string } }[] = Array.isArray(
-                    style?.rules,
-                )
-                    ? style.rules
-                    : [];
-                const rule = rules.find((r) => r.type === "Point") || rules[0];
-                return rule?.style?.fillColor || rule?.style?.strokeColor || null;
+            .then((doc) => {
+                const stated: unknown = doc?.map?.color;
+                if (typeof stated === "string") return stated;
+                const first = stated && typeof stated === "object" ? Object.values(stated)[0] : null;
+                return typeof first === "string" ? first : null;
             })
             .catch(() => null);
-        styleColors.set(schema, color);
+        styleColors.set(url, color);
     }
     return color;
 }
@@ -255,23 +286,61 @@ export function BaseLayers(): JSX.Element {
     );
 }
 
-/** Frames the matches and keeps the map from being dragged or zoomed away from them. */
-function FitToMatches({ points }: { points: [number, number][] }): null {
+/**
+ * Frames the matches and keeps the map from being dragged or zoomed away from them: a new search moves to what it
+ * found, and `again` (the ⌖ button's clicks) frames them once more.
+ */
+function FitToMatches({ points, again }: { points: [number, number][]; again: number }): null {
     const map = useMap();
     useEffect(() => {
         if (!points.length) return;
-        const lats = points.map(([lat]) => lat);
-        const lons = points.map(([, lon]) => lon);
-        const pad =
-            Math.max(Math.max(...lats) - Math.min(...lats), Math.max(...lons) - Math.min(...lons)) * LOCK_MARGIN;
-        const lock = latLngBounds(
-            [Math.min(...lats) - pad, Math.min(...lons) - pad],
-            [Math.max(...lats) + pad, Math.max(...lons) + pad],
-        );
+        const { south, west, north, east } = lockAround(points);
+        const lock = latLngBounds([south, west], [north, east]);
         map.setMaxBounds(lock);
         map.setMinZoom(map.getBoundsZoom(lock));
-        map.fitBounds(points, { padding: [FIT_PADDING, FIT_PADDING], maxZoom: FIT_MAX_ZOOM });
-    }, [map, points]);
+        map.fitBounds(points, { padding: [FIT_PADDING, FIT_PADDING], maxZoom: FIT_MAX_ZOOM, animate: false });
+        // One level out from the tightest fit, so the matches sit in their surroundings
+        map.setZoom(map.getZoom() - 1, { animate: false });
+    }, [map, points, again]);
+    return null;
+}
+
+/** The ⌖ button at the top of the zoom bar: frames every match again. */
+function RecentreButton({ onClick }: { onClick: () => void }): JSX.Element | null {
+    const map = useMap();
+    const [box, setBox] = useState<HTMLElement | null>(null);
+    useEffect(() => {
+        // BaseLayers comes first in the map, so its zoom bar is there by now
+        const zoomBar = map.getContainer().querySelector<HTMLElement>(".leaflet-control-zoom");
+        if (!zoomBar) return;
+        const slot = document.createElement("span");
+        zoomBar.prepend(slot);
+        setBox(slot);
+        return () => slot.remove();
+    }, [map]);
+    return (
+        box &&
+        createPortal(
+            <button
+                type="button"
+                className="mx_BytemTab_recentre"
+                title="Show all entries"
+                aria-label="Show all entries"
+                onClick={onClick}
+            >
+                ⌖
+            </button>,
+            box,
+        )
+    );
+}
+
+/** Brings the selected entry into view when it was picked off-screen, without resetting the map. */
+function SelectionFocus({ point }: { point: [number, number] | null }): null {
+    const map = useMap();
+    useEffect(() => {
+        if (point && !map.getBounds().contains(point)) map.panTo(point);
+    }, [map, point]);
     return null;
 }
 
@@ -506,6 +575,7 @@ function BytemPage(): JSX.Element {
     const [selected, setSelected] = useState<string | null>(null);
     const [pin, setPin] = useState<Pin | null>(null);
     const [requests, setRequests] = useState<Record<string, Request>>({});
+    const [refit, setRefit] = useState(0);
 
     useEffect(() => {
         const timer = setTimeout(() => setQuery(input.trim()), SEARCH_DEBOUNCE_MS);
@@ -516,27 +586,19 @@ function BytemPage(): JSX.Element {
     const marketKey = markets.join(",");
     useEffect(() => {
         const controller = new AbortController();
-        const params = new URLSearchParams({ fields: MAP_FIELDS, limit: String(LOAD_LIMIT) });
-        if (query) params.set("q", query);
-        void Promise.allSettled(
-            markets.map((market) =>
-                callMarket<{ entries?: Omit<Entry, "key" | "market">[] }>(market, `/api/index?${params}`, {
-                    signal: controller.signal,
-                }).then((data) =>
-                    (data?.entries ?? []).map((e): Entry => ({ ...e, market, key: `${market} ${e.deid}` })),
-                ),
-            ),
-        ).then((answers) => {
-            if (controller.signal.aborted) return;
-            setEntries(answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])));
-            setErrors(
-                Object.fromEntries(
-                    answers.flatMap((a, i) =>
-                        a.status === "rejected" ? [[markets[i], String(a.reason?.message ?? a.reason)]] : [],
+        void Promise.allSettled(markets.map((market) => loadMarketIndex(market, query, controller.signal))).then(
+            (answers) => {
+                if (controller.signal.aborted) return;
+                setEntries(answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])));
+                setErrors(
+                    Object.fromEntries(
+                        answers.flatMap((a, i) =>
+                            a.status === "rejected" ? [[markets[i], String(a.reason?.message ?? a.reason)]] : [],
+                        ),
                     ),
-                ),
-            );
-        });
+                );
+            },
+        );
         return () => controller.abort();
         // marketKey stands for markets
         // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -547,15 +609,19 @@ function BytemPage(): JSX.Element {
     useEffect(() => {
         let cancelled = false;
         const schemaOf = new Map(entries.filter((e) => e.schema).map((e) => [e.class, e.schema!]));
-        for (const [cls, schema] of schemaOf) {
-            void schemaColor(schema).then((color) => {
-                if (!cancelled && color) setColors((prev) => (prev[cls] ? prev : { ...prev, [cls]: color }));
-            });
+        for (const cls of classes) {
+            const schema = schemaOf.get(cls);
+            // The class's `map`, else the old schema's
+            void statedColor(cls)
+                .then((color) => color ?? (schema ? statedColor(schema) : null))
+                .then((color) => {
+                    if (!cancelled && color) setColors((prev) => (prev[cls] ? prev : { ...prev, [cls]: color }));
+                });
         }
         return () => {
             cancelled = true;
         };
-    }, [entries]);
+    }, [classes, entries]);
     const colorOf = (cls: string): string =>
         colors[cls] || FALLBACK_COLORS[Math.max(0, classes.indexOf(cls)) % FALLBACK_COLORS.length];
 
@@ -621,6 +687,12 @@ function BytemPage(): JSX.Element {
 
     const selectedEntry = entries.find((entry) => entry.key === selected);
     const asksPlace = selectedEntry?.location?.location_mode === "user_input";
+    const selectedLat = selectedEntry && isPlaced(selectedEntry) ? Number(selectedEntry.location?.lat) : null;
+    const selectedLon = selectedEntry && isPlaced(selectedEntry) ? Number(selectedEntry.location?.lon) : null;
+    const selectedPoint = useMemo<[number, number] | null>(
+        () => (selectedLat !== null && selectedLon !== null ? [selectedLat, selectedLon] : null),
+        [selectedLat, selectedLon],
+    );
     const onArea = useCallback((next: Area) => setArea(next), []);
     const toggleClass = (cls: string): void =>
         setHidden((prev) => {
@@ -673,9 +745,11 @@ function BytemPage(): JSX.Element {
                             style={{ height: "100%", width: "100%" }}
                         >
                             <BaseLayers />
-                            <FitToMatches points={fitPoints} />
+                            <FitToMatches points={fitPoints} again={refit} />
+                            <RecentreButton onClick={() => setRefit((n) => n + 1)} />
                             {asksPlace && <PinDropper onPin={setPin} />}
                             <ViewportWatcher onChange={onArea} />
+                            <SelectionFocus point={selectedPoint} />
                             {markers.map(({ entry, lat, lon, dx, dy }) => (
                                 <Marker
                                     key={entry.key}

@@ -14,7 +14,7 @@ import { type Map as LeafletMap, type TileLayer } from "leaflet";
 import { MapContainer } from "react-leaflet";
 import { render, screen } from "test-utils-rtl";
 
-import { BaseLayers, exchangeIntoRoom, isBytemDemandRoom, marketHost } from "./BytemTab";
+import { BaseLayers, exchangeIntoRoom, isBytemDemandRoom, loadMarketIndex, lockAround, marketHost } from "./BytemTab";
 
 vi.mock("matrix-js-sdk/src/utils", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -123,6 +123,51 @@ describe("exchangeIntoRoom", () => {
         marketAnswers({ "POST /api/demand/access-by-deid": [[402, { message: "This data has a price." }]] });
 
         await expect(exchangeIntoRoom(client, ENTRY, null)).rejects.toThrow("This data has a price.");
+    });
+});
+
+describe("loadMarketIndex", () => {
+    it("asks for every entry's DEID document and reads the entry from it", async () => {
+        const document = {
+            deid: "https://cities.app/de/bb/bad-belzig/water/drinking-water-quality",
+            label: "Bad Belzig, Stadt — Trinkwasserqualität",
+            class: "https://cities.app/class/water/DrinkingWaterQuality",
+            schema: "https://cities.app/schema/water/drinking-water-quality",
+            location: { lat: 52.140642, lon: 12.586743, location_mode: "fixed" },
+        };
+        const fetchMock = marketAnswers({
+            // As the market answers: the fields sit in `deid_document`, and an entry without one is skipped
+            "GET /api/index": [[200, { total: 2, entries: [{ deid_document: document }, {}] }]],
+        });
+
+        const entries = await loadMarketIndex(MARKET, "wasser");
+
+        const url = new URL(fetchMock.mock.calls[0][0]);
+        expect(url.searchParams.get("fields")).toBe("deid_document");
+        expect(url.searchParams.get("q")).toBe("wasser");
+        expect(entries).toEqual([{ ...document, market: MARKET, key: `${MARKET} ${document.deid}` }]);
+    });
+});
+
+describe("lockAround", () => {
+    it("holds a market of German towns to Europe, not the whole world", () => {
+        const area = lockAround([
+            [54.3, 10.1],
+            [47.6, 7.6],
+            [51.0, 13.7],
+        ]);
+
+        expect(area).toEqual({ south: 27.6, west: -12.4, north: 74.3, east: 33.7 });
+    });
+
+    it("widens the margin with the spread of the points", () => {
+        const area = lockAround([
+            [40, -10],
+            [60, 30],
+        ]);
+
+        // 40 degrees across, half again on each side
+        expect(area).toEqual({ south: -20, west: -70, north: 120, east: 90 });
     });
 });
 
