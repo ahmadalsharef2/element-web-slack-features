@@ -5,7 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE files in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { type Plugin } from "vite";
 import { defineProject } from "vitest/config";
 import svgr from "vite-plugin-svgr";
 import { playwright } from "@vitest/browser-playwright";
@@ -16,6 +18,19 @@ import rootConfig from "../../vitest.config.ts";
 function resolve(specifier: string): string {
     return fileURLToPath(import.meta.resolve(specifier));
 }
+
+// Element Fork: a `.wasm?inline` import as webpack's `asset/inline` gives it, the file as a data: URL. Vite has
+// no asset handling for wasm, so it would try to parse the file as JS.
+const inlineWasm: Plugin = {
+    name: "fork-inline-wasm",
+    enforce: "pre",
+    load(id) {
+        const [file, query] = id.split("?");
+        if (query !== "inline" || !file.endsWith(".wasm")) return null;
+        const dataUrl = `data:application/wasm;base64,${readFileSync(file).toString("base64")}`;
+        return `export default ${JSON.stringify(dataUrl)};`;
+    },
+};
 
 // Tests that need a real browser rather than the happy-dom environment used by
 // `vitest.config.ts` — currently those which rasterise to a <canvas> and assert
@@ -66,6 +81,7 @@ export default defineProject({
             },
         ],
     },
+    plugins: [inlineWasm],
     test: {
         coverage: {
             exclude: ["src/**/*.stories.tsx"],

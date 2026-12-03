@@ -17,6 +17,7 @@ import {
 } from "pdfjs-dist";
 import { EventBus, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 
+import { BundledWasmFactory } from "../../fork/documents/pdfWasmData";
 import { ElementPdfLinkService } from "./linkService";
 import { type PdfPosition, type PdfUsercontentMessage, type PdfZoomDirection, parsePdfHostMessage } from "./protocol";
 
@@ -51,7 +52,8 @@ const WORKER_READY = "io.element.pdf.worker_ready";
  */
 const CONTENT_SECURITY_POLICY = [
     "default-src 'none'",
-    "script-src blob:",
+    // Element Fork: 'wasm-unsafe-eval' lets the worker compile pdf.js's picture decoders (no JS eval)
+    "script-src blob: 'wasm-unsafe-eval'",
     "worker-src blob:",
     "style-src 'unsafe-inline'",
     "img-src blob: data:",
@@ -243,6 +245,9 @@ function openDocument({ container, viewer, workerSource, post, data, position }:
             maxImageSize: MAX_IMAGE_PIXELS,
             enableXfa: false,
             verbosity: VerbosityLevel.ERRORS,
+            // Element Fork: hand the worker the bundled picture decoders, as the iframe cannot fetch them
+            BinaryDataFactory: BundledWasmFactory,
+            useWorkerFetch: false,
         });
         const pdfDocument = await loadingTask.promise;
 

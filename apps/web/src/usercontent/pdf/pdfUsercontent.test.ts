@@ -10,6 +10,7 @@ Please see LICENSE files in the repository root for full details.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
+import { BundledWasmFactory } from "../../fork/documents/pdfWasmData";
 import { createPdfWorker, getWheelZoomFactor, startPdfUsercontent } from "./pdfUsercontent";
 import { type PdfHostMessage, type PdfPosition, type PdfUsercontentMessage } from "./protocol";
 
@@ -343,7 +344,11 @@ describe("PDF usercontent", () => {
             expect(policy!.content).not.toContain("'self'");
             // What pdf.js needs.
             expect(directives).toEqual(
-                expect.arrayContaining(["worker-src blob:", "script-src blob:", "style-src 'unsafe-inline'"]),
+                expect.arrayContaining([
+                    "worker-src blob:",
+                    "script-src blob: 'wasm-unsafe-eval'",
+                    "style-src 'unsafe-inline'",
+                ]),
             );
 
             // `ready` carries the app's end of the channel, addressed to the app's origin and nobody else's.
@@ -431,6 +436,8 @@ describe("PDF usercontent", () => {
                     enableXfa: false,
                     stopAtErrors: true,
                     verbosity: 0,
+                    BinaryDataFactory: BundledWasmFactory,
+                    useWorkerFetch: false,
                 }),
             );
             const data = pdfjsMock.getDocument.mock.calls[0][0].data as Uint8Array;

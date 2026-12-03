@@ -279,6 +279,11 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     type: "asset/source",
                 },
                 {
+                    // Element Fork: `?inline` hands a file over as a data: URL (the PDF iframe's wasm decoders)
+                    resourceQuery: /^\?inline$/,
+                    type: "asset/inline",
+                },
+                {
                     test: /\.js$/,
                     enforce: "pre" as const,
                     use: ["source-map-loader"],
