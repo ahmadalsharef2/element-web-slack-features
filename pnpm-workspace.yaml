@@ -97,6 +97,8 @@ allowBuilds:
     "@parcel/watcher": false
     # Builds native bindings, which we do not need as they are handled by `electron-builder install-app-deps`
     pkcs11js: false
+    # Element Fork: prints a funding banner, which we do not need
+    tesseract.js: false
 
 patchedDependencies:
     # Workaround for missing types export

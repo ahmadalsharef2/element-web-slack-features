@@ -716,6 +716,25 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                         context: path.join(getPackageRoot("@element-hq/element-call-embedded"), "dist"),
                         to: path.join(__dirname, "webapp", "widgets", "element-call"),
                     },
+                    // Element Fork: tesseract's worker, cores and language files, for reading the text in pictures.
+                    // Only the LSTM cores are used. They are minified already and too large for Terser.
+                    {
+                        from: "worker.min.js",
+                        context: path.join(getPackageRoot("tesseract.js"), "dist"),
+                        to: "tesseract/",
+                        info: { minimized: true },
+                    },
+                    {
+                        from: "tesseract-core-*lstm.wasm.js",
+                        context: getPackageRoot("tesseract.js-core"),
+                        to: "tesseract/core/",
+                        info: { minimized: true },
+                    },
+                    ...["deu", "eng"].map((lang) => ({
+                        from: `${lang}.traineddata.gz`,
+                        context: path.join(getPackageRoot(`@tesseract.js-data/${lang}`), "4.0.0_best_int"),
+                        to: "tesseract/lang/",
+                    })),
                     // Mobile guide assets
                     {
                         from: "assets/**",
