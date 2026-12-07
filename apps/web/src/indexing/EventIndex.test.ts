@@ -32,12 +32,69 @@ import EventIndex from "./EventIndex.ts";
 import type BaseEventIndexManager from "./BaseEventIndexManager.ts";
 import { type ICrawlerCheckpoint } from "./BaseEventIndexManager.ts";
 import SettingsStore from "../settings/SettingsStore.ts";
+import { DOCUMENT_TEXT_KEY } from "../fork/documents/documentText.ts";
 
 afterEach(() => {
     vi.restoreAllMocks();
 });
 
 describe("EventIndex", () => {
+    describe("text read from pictures", () => {
+        const letter = {
+            msgtype: "m.image",
+            body: "letter.jpg",
+            url: "mxc://server/letter",
+            [DOCUMENT_TEXT_KEY]: "Steuerbescheid 2025",
+        };
+
+        it("is handed to the index in body", async () => {
+            const mockIndexingManager = { addEventToIndex: vi.fn() } as any as Mocked<BaseEventIndexManager>;
+            mockPlatformPeg({ getEventIndexingManager: () => mockIndexingManager });
+            const event = new MatrixEvent({
+                type: "m.room.message",
+                room_id: "!room:id",
+                event_id: "$letter",
+                sender: "@ahmad:id",
+                content: letter,
+            });
+
+            await new EventIndex()["addLiveEventToIndex"](event);
+
+            const indexed = mockIndexingManager.addEventToIndex.mock.calls[0][0];
+            expect(indexed.content).toMatchObject({ body: "Steuerbescheid 2025", filename: "letter.jpg" });
+            // The event itself is left as it was sent
+            expect(event.getContent().body).toBe("letter.jpg");
+        });
+
+        it("is taken out of body again for the file panel", async () => {
+            const mockIndexingManager = {
+                addEventToIndex: vi.fn(),
+                loadFileEvents: vi.fn(),
+            } as any as Mocked<BaseEventIndexManager>;
+            mockPlatformPeg({ getEventIndexingManager: () => mockIndexingManager });
+            getMockClientWithEventEmitter({
+                getEventMapper: () => (obj: Partial<IEvent>) => new MatrixEvent(obj),
+            });
+            const indexer = new EventIndex();
+            const event = new MatrixEvent({
+                type: "m.room.message",
+                room_id: "!room:id",
+                event_id: "$letter",
+                sender: "@ahmad:id",
+                content: letter,
+            });
+            await indexer["addLiveEventToIndex"](event);
+            const indexed = mockIndexingManager.addEventToIndex.mock.calls[0][0];
+            mockIndexingManager.loadFileEvents.mockResolvedValue([
+                { event: indexed, profile: { displayname: "Ahmad" } },
+            ]);
+
+            const [loaded] = await indexer.loadFileEvents({ roomId: "!room:id" } as Room);
+
+            expect(loaded.getContent()).toEqual(letter);
+        });
+    });
+
     it("crawls through the loaded checkpoints", async () => {
         const mockIndexingManager = {
             loadCheckpoints: vi.fn(),

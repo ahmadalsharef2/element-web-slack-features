@@ -34,6 +34,7 @@ import CompressVideoDialog from "./fork/video-compress/CompressVideoDialog";
 import { _t } from "./languageHandler";
 import { PosthogAnalytics } from "./PosthogAnalytics";
 import { scheduledMessages } from "./fork/scheduled-messages/scheduledMessages";
+import { DOCUMENT_TEXT_KEY } from "./fork/documents/documentText";
 
 vi.mock("matrix-encrypt-attachment", () => ({ default: { encryptAttachment: vi.fn().mockResolvedValue({}) } }));
 
@@ -135,6 +136,25 @@ describe("ContentMessages", () => {
                 null,
                 expect.objectContaining({ msgtype: "m.image", body: "a caption", filename: "fileName" }),
             );
+        });
+
+        it("should keep the text read from the picture in the event, and not in body", async () => {
+            vi.mocked(client.uploadContent).mockResolvedValue({ content_uri: "mxc://server/file" });
+            const file = new File([], "letter.jpg", { type: "image/jpeg" });
+            await contentMessages.sendContentToRoom(
+                file,
+                roomId,
+                undefined,
+                client,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                "Steuerbescheid 2025",
+            );
+            const content = vi.mocked(client.sendMessage).mock.calls[0][2];
+            expect(content.body).toBe("letter.jpg");
+            expect(content).toHaveProperty([DOCUMENT_TEXT_KEY], "Steuerbescheid 2025");
         });
 
         it("should not set filename when there is no caption", async () => {
@@ -620,6 +640,18 @@ describe("sendContentListToRoom analytics", () => {
             ["a.png", "holiday", undefined],
             ["b.png", undefined, undefined],
             ["c.png", undefined, undefined],
+        ]);
+    });
+
+    it("gives each file its own text read from it", async () => {
+        const files = [mkFile("image/png", "a.png"), mkFile("text/plain", "b.txt")];
+        answerUploadDialog(true, undefined, undefined, files, ["Bescheid", undefined]);
+        await contentMessages.sendContentListToRoom(files, roomId, undefined, undefined, client);
+
+        const calls = vi.mocked(contentMessages.sendContentToRoom).mock.calls;
+        expect(calls.map((c) => [(c[0] as File).name, c[8]])).toEqual([
+            ["a.png", "Bescheid"],
+            ["b.txt", undefined],
         ]);
     });
 

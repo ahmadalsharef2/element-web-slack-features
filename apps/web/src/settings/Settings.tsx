@@ -230,6 +230,7 @@ export interface Settings {
     "feature_dynamic_room_predecessors": IFeature;
     "feature_render_reaction_images": IFeature;
     "feature_pdf_viewer": IFeature;
+    "feature_document_text": IFeature;
     "feature_retention": IFeature;
     "feature_new_timeline": IFeature;
     "feature_ask_to_join": IFeature;
@@ -677,6 +678,16 @@ export const SETTINGS: Settings = {
         supportedLevelsAreOrdered: true,
         // Element Fork: on by default, so attachments can be read without downloading them
         default: true,
+    },
+    // Element Fork: read the text in pictures when they are sent, so search finds them
+    "feature_document_text": {
+        isFeature: true,
+        labsGroup: LabGroup.Messaging,
+        displayName: _td("labs|document_text"),
+        description: _td("labs|document_text_description"),
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
+        supportedLevelsAreOrdered: true,
+        default: false,
     },
     "feature_login_with_qr": {
         supportedLevels: [SettingLevel.CONFIG],

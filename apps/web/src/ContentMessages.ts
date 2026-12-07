@@ -57,6 +57,7 @@ import UploadConfirmDialog from "./components/views/dialogs/UploadConfirmDialog"
 import CompressVideoDialog from "./fork/video-compress/CompressVideoDialog";
 import { canCompressVideo, isCompressibleVideo } from "./fork/video-compress/compressVideo";
 import { scheduledMessages } from "./fork/scheduled-messages/scheduledMessages";
+import { documentTextContent } from "./fork/documents/documentText";
 import { createThumbnail } from "./utils/image-media";
 import { attachMentions, attachRelation } from "./utils/messages.ts";
 import { doMaybeLocalRoomAction } from "./utils/local-room";
@@ -509,11 +510,12 @@ export default class ContentMessages {
         let filesToSend: File[] = [];
         let caption: string | undefined;
         let sendAt: number | undefined;
+        let texts: (string | undefined)[] | undefined;
         if (okFiles.length > 0) {
             const { finished } = Modal.createDialog(UploadConfirmDialog, { files: okFiles });
             let confirmed: boolean | undefined;
             let editedFiles: File[] | undefined;
-            [confirmed, caption, sendAt, editedFiles] = await finished;
+            [confirmed, caption, sendAt, editedFiles, texts] = await finished;
             // Element Fork: pictures may have been cropped or drawn on in the dialog
             if (confirmed) filesToSend = editedFiles ?? okFiles;
         }
@@ -542,6 +544,7 @@ export default class ContentMessages {
                         loopPromiseBefore,
                         i === 0 ? caption : undefined,
                         schedule,
+                        texts?.[i],
                     ),
                 matrixClient,
             );
@@ -613,6 +616,8 @@ export default class ContentMessages {
         caption?: string,
         /** If set, upload now but keep the message to send later, together with the others in its batch. */
         schedule?: { sendAt: number; batchId: string },
+        /** Element Fork: text read from the picture, kept in the event so search can find it. */
+        documentText?: string,
     ): Promise<void> {
         const fileName = file.name || _t("common|attachment");
         const content: Omit<MediaEventContent, "info"> & { info: Partial<MediaEventInfo> } = {
@@ -624,6 +629,7 @@ export default class ContentMessages {
             },
             msgtype: MsgType.File, // set more specifically later
         };
+        Object.assign(content, documentTextContent(documentText));
 
         // Attach mentions, which really only applies if there's a replyToEvent.
         attachMentions(matrixClient.getSafeUserId(), content, null, replyToEvent);

@@ -14,6 +14,8 @@ import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import UploadConfirmDialog from "./UploadConfirmDialog.tsx";
 import Modal from "../../../Modal";
+import SettingsStore from "../../../settings/SettingsStore";
+import { readImageTexts } from "../../../fork/documents/readImageText";
 
 const edited = new File(["b"], "photo.png", { type: "image/png" });
 
@@ -25,6 +27,12 @@ vi.mock("../../../fork/image-edit/EditImageDialog", () => ({
             <button onClick={() => onFinished()}>Cancel editing</button>
         </div>
     ),
+}));
+
+// Reading text needs tesseract, which happy-dom cannot run; it has its own tests
+vi.mock("../../../fork/documents/readImageText", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../fork/documents/readImageText")>()),
+    readImageTexts: vi.fn(),
 }));
 
 /**
@@ -126,7 +134,7 @@ describe("<UploadConfirmDialog />", () => {
         fireEvent.change(getByLabelText("Add a caption (optional)"), { target: { value: "  hi  " } });
         fireEvent.click(getByText("Upload"));
 
-        expect(onFinished).toHaveBeenCalledWith(true, "hi", undefined, [file]);
+        expect(onFinished).toHaveBeenCalledWith(true, "hi", undefined, [file], undefined);
     });
 
     it("should upload with the caption when pressing Enter in the caption field", () => {
@@ -138,7 +146,7 @@ describe("<UploadConfirmDialog />", () => {
         fireEvent.change(input, { target: { value: "hello" } });
         fireEvent.keyDown(input, { key: "Enter" });
 
-        expect(onFinished).toHaveBeenCalledWith(true, "hello", undefined, [file]);
+        expect(onFinished).toHaveBeenCalledWith(true, "hello", undefined, [file], undefined);
     });
 
     it("should not pass a caption when the field is empty", () => {
@@ -148,7 +156,7 @@ describe("<UploadConfirmDialog />", () => {
 
         fireEvent.click(getByText("Upload"));
 
-        expect(onFinished).toHaveBeenCalledWith(true, undefined, undefined, [file]);
+        expect(onFinished).toHaveBeenCalledWith(true, undefined, undefined, [file], undefined);
     });
 
     it("should preview every file and caption them together", () => {
@@ -169,7 +177,7 @@ describe("<UploadConfirmDialog />", () => {
         fireEvent.change(getByLabelText("Add a caption (optional)"), { target: { value: "holiday" } });
         fireEvent.click(getByText("Upload"));
         expect(onFinished).toHaveBeenCalledTimes(1);
-        expect(onFinished).toHaveBeenCalledWith(true, "holiday", undefined, files);
+        expect(onFinished).toHaveBeenCalledWith(true, "holiday", undefined, files, undefined);
     });
 
     describe("editing pictures", () => {
@@ -200,7 +208,7 @@ describe("<UploadConfirmDialog />", () => {
 
             expect(getByLabelText("Add a caption (optional)")).toHaveValue("look");
             fireEvent.click(getByText("Upload"));
-            expect(onFinished).toHaveBeenCalledWith(true, "look", undefined, [edited]);
+            expect(onFinished).toHaveBeenCalledWith(true, "look", undefined, [edited], undefined);
         });
 
         it("should keep the original when editing is cancelled", async () => {
@@ -211,7 +219,7 @@ describe("<UploadConfirmDialog />", () => {
             fireEvent.click(getByRole("button", { name: "Edit" }));
             fireEvent.click(getByRole("button", { name: "Cancel editing" }));
             fireEvent.click(getByText("Upload"));
-            expect(onFinished).toHaveBeenCalledWith(true, undefined, undefined, [original]);
+            expect(onFinished).toHaveBeenCalledWith(true, undefined, undefined, [original], undefined);
         });
     });
 
@@ -228,7 +236,7 @@ describe("<UploadConfirmDialog />", () => {
             fireEvent.change(getByLabelText("Add a caption (optional)"), { target: { value: "later" } });
             fireEvent.click(getByText("Schedule"));
 
-            await waitFor(() => expect(onFinished).toHaveBeenCalledWith(true, "later", 1234, [file]));
+            await waitFor(() => expect(onFinished).toHaveBeenCalledWith(true, "later", 1234, [file], undefined));
         });
 
         it("should keep the dialog open when no time is chosen", async () => {
@@ -242,6 +250,87 @@ describe("<UploadConfirmDialog />", () => {
 
             await waitFor(() => expect(createDialog).toHaveBeenCalled());
             expect(onFinished).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("reading the text in pictures", () => {
+        const photo = new File(["a"], "letter.jpg", { type: "image/jpeg" });
+        const notes = new File(["b"], "notes.txt", { type: "text/plain" });
+        const checkboxName = "Read the text in pictures, so search can find them";
+
+        beforeEach(() => {
+            localStorage.removeItem("mx_fork_read_document_text");
+            const getValue = SettingsStore.getValue.bind(SettingsStore);
+            vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: any[]) =>
+                name === "feature_document_text" ? true : (getValue as any)(name, ...rest)) as any);
+            vi.mocked(readImageTexts).mockReset();
+        });
+
+        afterEach(() => {
+            vi.mocked(SettingsStore.getValue).mockRestore();
+        });
+
+        it("should offer it only when there is a picture", () => {
+            const first = render(<UploadConfirmDialog files={[notes]} onFinished={vi.fn()} />);
+            expect(first.queryByRole("checkbox", { name: checkboxName })).toBeNull();
+            first.unmount();
+
+            const { getByRole } = render(<UploadConfirmDialog files={[notes, photo]} onFinished={vi.fn()} />);
+            expect(getByRole("checkbox", { name: checkboxName })).toBeChecked();
+        });
+
+        it("should read the pictures, show progress, and send one text per file", async () => {
+            const reading = Promise.withResolvers<(string | undefined)[]>();
+            vi.mocked(readImageTexts).mockReturnValue(reading.promise);
+            const onFinished = vi.fn();
+            const { getByText, findByText } = render(
+                <UploadConfirmDialog files={[photo, notes]} onFinished={onFinished} />,
+            );
+
+            fireEvent.click(getByText("Upload"));
+
+            expect(await findByText("Reading text… 1 of 1")).toBeInTheDocument();
+            expect(getByText("Upload")).toBeDisabled();
+            expect(onFinished).not.toHaveBeenCalled();
+
+            reading.resolve(["Steuerbescheid", undefined]);
+            await waitFor(() =>
+                expect(onFinished).toHaveBeenCalledWith(
+                    true,
+                    undefined,
+                    undefined,
+                    [photo, notes],
+                    ["Steuerbescheid", undefined],
+                ),
+            );
+        });
+
+        it("should send at once when unticked, and remember the choice", () => {
+            const onFinished = vi.fn();
+            const { getByRole, getByText } = render(<UploadConfirmDialog files={[photo]} onFinished={onFinished} />);
+
+            fireEvent.click(getByRole("checkbox", { name: checkboxName }));
+            fireEvent.click(getByText("Upload"));
+
+            expect(readImageTexts).not.toHaveBeenCalled();
+            expect(onFinished).toHaveBeenCalledWith(true, undefined, undefined, [photo], undefined);
+            expect(localStorage.getItem("mx_fork_read_document_text")).toBe("false");
+        });
+
+        it("should send nothing when closed while reading", async () => {
+            const reading = Promise.withResolvers<(string | undefined)[]>();
+            vi.mocked(readImageTexts).mockReturnValue(reading.promise);
+            const onFinished = vi.fn();
+            const { getByText, getByRole } = render(<UploadConfirmDialog files={[photo]} onFinished={onFinished} />);
+
+            fireEvent.click(getByText("Upload"));
+            fireEvent.click(getByRole("button", { name: "Close dialog" }));
+            reading.resolve(["Steuerbescheid"]);
+            await reading.promise;
+
+            expect(onFinished).toHaveBeenCalledTimes(1);
+            expect(onFinished).toHaveBeenCalledWith(false);
+            expect(vi.mocked(readImageTexts).mock.calls[0][2]!.aborted).toBe(true);
         });
     });
 });

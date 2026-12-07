@@ -1524,6 +1524,8 @@
         "currently_experimental": "Currently experimental.",
         "document_previews": "Experimental document previews",
         "document_previews_description": "Open PDF, Word, Excel, CSV, Markdown, web page and text attachments in the right panel.",
+        "document_text": "Read the text in pictures",
+        "document_text_description": "When you send pictures, read the text in them on this device, so search can find them by their words. Desktop searches it in encrypted rooms.",
         "dynamic_room_predecessors": "Dynamic room predecessors",
         "dynamic_room_predecessors_description": "Enable MSC3946 (to support late-arriving room archives)",
         "element_call_video_rooms": "Element Call video rooms",
@@ -3859,6 +3861,8 @@
         "error_some_files_too_large": "Some files are <b>too large</b> to be uploaded. The file size limit is %(limit)s.",
         "error_title": "Upload Error",
         "not_image": "The file you have chosen is not a valid image file.",
+        "read_text": "Read the text in pictures, so search can find them",
+        "reading_text": "Reading text… %(done)s of %(total)s",
         "title": "Upload files",
         "upload_n_others_button": {
             "one": "Upload %(count)s other file",

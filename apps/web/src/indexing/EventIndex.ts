@@ -48,6 +48,7 @@ import {
 } from "./BaseEventIndexManager";
 import { asyncFilter } from "../utils/arrays.ts";
 import { logErrorAndShowErrorDialog } from "../utils/ErrorUtils.tsx";
+import { contentForIndex, contentFromIndex } from "../fork/documents/documentText";
 
 // The time in ms that the crawler will wait loop iterations if there
 // have not been any checkpoints to consume in the last iteration.
@@ -369,6 +370,9 @@ export default class EventIndex extends EventEmitter {
             delete e.algorithm;
             delete e.forwardingCurve25519KeyChain;
         }
+
+        // Element Fork: the index searches `body`, so give it the text read from a picture there
+        e.content = contentForIndex(e.content);
 
         return e;
     }
@@ -788,7 +792,8 @@ export default class EventIndex extends EventEmitter {
 
         // Turn the events into MatrixEvent objects.
         const matrixEvents = events.map((e) => {
-            const matrixEvent = eventMapper(e.event);
+            // Element Fork: shown as sent, without the text read from a picture
+            const matrixEvent = eventMapper({ ...e.event, content: contentFromIndex(e.event.content) });
 
             const member = new RoomMember(room.roomId, matrixEvent.getSender()!);
 

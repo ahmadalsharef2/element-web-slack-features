@@ -21,6 +21,7 @@ import Modal from "../../../Modal";
 import SchedulePickerDialog from "../../../fork/scheduled-messages/SchedulePickerDialog";
 import EditImageDialog from "../../../fork/image-edit/EditImageDialog";
 import { isEditableImage } from "../../../fork/image-edit/imageEdit";
+import { useDocumentTextOption } from "../../../fork/documents/useDocumentTextOption";
 import {
     attachmentIcon,
     type ImageSize,
@@ -36,9 +37,16 @@ interface IProps {
     /**
      * `caption` is the text to send with the first file, if any. `sendAt` is the time to send at,
      * as a timestamp in ms, when the person chose to schedule instead of sending now. `files` are the files to
-     * send, with any pictures the person edited in place of the originals.
+     * send, with any pictures the person edited in place of the originals. `texts` has the text read from each
+     * file, when the person chose to have the text in pictures read.
      */
-    onFinished: (uploadConfirmed: boolean, caption?: string, sendAt?: number, files?: File[]) => void;
+    onFinished: (
+        uploadConfirmed: boolean,
+        caption?: string,
+        sendAt?: number,
+        files?: File[],
+        texts?: (string | undefined)[],
+    ) => void;
 }
 
 const previewableFormats = ["video", "audio", "image"];
@@ -142,21 +150,27 @@ export default function UploadConfirmDialog({ files: originalFiles, onFinished }
         [editingIndex],
     );
 
+    // Element Fork: reading the text in pictures, so search finds them
+    const documentText = useDocumentTextOption(files);
+
     const onCancelClick = useCallback((): void => {
+        documentText.cancel();
         onFinished(false);
-    }, [onFinished]);
+    }, [onFinished, documentText]);
 
     const [caption, setCaption] = useState("");
 
     const onUploadClick = useCallback((): void => {
-        onFinished(true, caption.trim() || undefined, undefined, files);
-    }, [onFinished, caption, files]);
+        documentText.withTexts((texts) => onFinished(true, caption.trim() || undefined, undefined, files, texts));
+    }, [onFinished, caption, files, documentText]);
 
     const onScheduleClick = useCallback(async (): Promise<void> => {
         const { finished } = Modal.createDialog(SchedulePickerDialog);
         const [confirmed, sendAt] = await finished;
-        if (confirmed && sendAt) onFinished(true, caption.trim() || undefined, sendAt, files);
-    }, [onFinished, caption, files]);
+        if (confirmed && sendAt) {
+            documentText.withTexts((texts) => onFinished(true, caption.trim() || undefined, sendAt, files, texts));
+        }
+    }, [onFinished, caption, files, documentText]);
 
     const onCaptionKeyDown = useCallback(
         (e: React.KeyboardEvent): void => {
@@ -213,15 +227,22 @@ export default function UploadConfirmDialog({ files: originalFiles, onFinished }
                     onKeyDown={onCaptionKeyDown}
                     autoComplete="off"
                 />
+                {documentText.option}
             </div>
 
             <DialogButtons
                 primaryButton={_t("action|upload")}
                 hasCancel={false}
                 onPrimaryButtonClick={onUploadClick}
+                primaryDisabled={documentText.busy}
                 focus={true}
             >
-                <button onClick={() => void onScheduleClick()} className="mx_LegacyDialogButton" type="button">
+                <button
+                    onClick={() => void onScheduleClick()}
+                    className="mx_LegacyDialogButton"
+                    type="button"
+                    disabled={documentText.busy}
+                >
                     {_t("schedule_send|picker_confirm")}
                 </button>
             </DialogButtons>
