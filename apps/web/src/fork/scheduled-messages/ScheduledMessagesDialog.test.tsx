@@ -68,7 +68,7 @@ describe("<ScheduledMessagesDialog />", () => {
         scheduledMessages.schedule("!team:x", null, photo("b.png"), later, "batch");
         render(<ScheduledMessagesDialog onFinished={vi.fn()} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
         expect(scheduledMessages.getGroups()).toEqual([]);
         expect(screen.getByText("Nothing is scheduled.")).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe("<ScheduledMessagesDialog />", () => {
             .mockReturnValue({ finished: Promise.resolve([]) } as never);
         render(<ScheduledMessagesDialog onFinished={vi.fn()} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
         await vi.waitFor(() => expect(createDialog).toHaveBeenCalledWith(ErrorDialog, expect.anything()));
         expect(scheduledMessages.getGroups()).toHaveLength(1);

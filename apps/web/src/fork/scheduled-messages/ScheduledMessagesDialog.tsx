@@ -42,7 +42,7 @@ async function change(action: () => Promise<void>): Promise<void> {
     }
 }
 
-/** Lists everything scheduled, in every room, with a way to edit, cancel or send each one now. */
+/** Lists everything scheduled, in every room, with a way to edit, delete or send each one now. */
 export default function ScheduledMessagesDialog({ onFinished }: IProps): JSX.Element {
     const [groups, setGroups] = useState(() => scheduledMessages.getGroups());
     useEffect(() => {
@@ -111,7 +111,7 @@ export default function ScheduledMessagesDialog({ onFinished }: IProps): JSX.Ele
                                         kind="danger_outline"
                                         onClick={() => void change(() => scheduledMessages.cancel(group.id))}
                                     >
-                                        {_t("action|cancel")}
+                                        {_t("action|delete")}
                                     </AccessibleButton>
                                 </div>
                             </li>

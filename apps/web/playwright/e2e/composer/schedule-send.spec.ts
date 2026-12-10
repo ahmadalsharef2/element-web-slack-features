@@ -50,7 +50,7 @@ test.describe("Schedule send", () => {
         await expect(dialog.getByText("see you tomorrow")).not.toBeVisible();
 
         // Cancel it
-        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.getByRole("button", { name: "Delete" }).click();
         await expect(dialog.getByText("Nothing is scheduled.")).toBeVisible();
     });
 
