@@ -35,6 +35,7 @@ import Login from "../Login.ts";
 import { startOAuthLogin } from "../utils/oauth/authorize.ts";
 import { ReleaseAnnouncementStore } from "../stores/ReleaseAnnouncementStore";
 import { registerBytemTab } from "../fork/bytem/BytemTab";
+import { registerDocumentVaultTab } from "../fork/vault/DocumentVaultTab";
 import { isInAndroidApp, listenForAndroidSsoReturn } from "../fork/phone/androidSsoReturn";
 
 // oxlint-disable-next-line node/no-process-env
@@ -103,8 +104,9 @@ export async function loadApp(urlParams: URLParams, matrixChatRef: React.Ref<Mat
     // Element Fork: no "Introducing …" tours of upstream's new features. Someone new to the app has nothing to
     // compare them with, and the tour covers the room list on first start.
     ReleaseAnnouncementStore.instance.disable();
-    // Element Fork: the bytEM tab in the space bar
+    // Element Fork: the bytEM and Document Vault tabs in the space bar
     registerBytemTab();
+    registerDocumentVaultTab();
     const platform = PlatformPeg.get();
 
     const urlWithoutQuery = window.location.protocol + "//" + window.location.host + window.location.pathname;

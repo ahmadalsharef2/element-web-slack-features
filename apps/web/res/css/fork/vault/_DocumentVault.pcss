@@ -1,0 +1,142 @@
+/*
+Copyright 2026 Ahmad
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/* The Document Vault tab: scan or upload, then choose each document's room. */
+
+.mx_DocumentVault {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    padding: var(--cpd-space-6x);
+    box-sizing: border-box;
+    color: var(--cpd-color-text-primary);
+    font: var(--cpd-font-body-md-regular);
+
+    h2 {
+        font: var(--cpd-font-heading-md-semibold);
+        margin: 0 0 var(--cpd-space-4x);
+    }
+
+    h3 {
+        font: var(--cpd-font-body-lg-semibold);
+        margin: var(--cpd-space-6x) 0 var(--cpd-space-2x);
+    }
+
+    ul,
+    ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+}
+
+.mx_DocumentVault_intro {
+    max-width: 560px;
+
+    p {
+        margin: 0 0 var(--cpd-space-4x);
+    }
+}
+
+/* Scan and Upload, side by side, as large as a thumb needs on a phone */
+.mx_DocumentVault_actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--cpd-space-4x);
+    max-width: 640px;
+}
+
+.mx_DocumentVault_action {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--cpd-space-1x);
+    padding: var(--cpd-space-6x) var(--cpd-space-4x);
+    border: 1px solid var(--cpd-color-border-interactive-secondary);
+    border-radius: 12px;
+    background: var(--cpd-color-bg-subtle-secondary);
+    text-align: center;
+
+    svg {
+        width: 32px;
+        height: 32px;
+        color: var(--cpd-color-icon-accent-primary);
+    }
+
+    strong {
+        font: var(--cpd-font-body-lg-semibold);
+    }
+
+    span {
+        color: var(--cpd-color-text-secondary);
+    }
+
+    &:hover {
+        border-color: var(--cpd-color-border-interactive-hovered);
+    }
+}
+
+.mx_DocumentVault_rooms li {
+    padding: var(--cpd-space-1x) 0;
+}
+
+/* The pages of a scan, as thumbnails in order */
+.mx_DocumentVault_pages {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: var(--cpd-space-3x);
+    margin-bottom: var(--cpd-space-4x) !important;
+}
+
+.mx_DocumentVault_page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--cpd-space-1x);
+
+    img {
+        width: 100%;
+        aspect-ratio: 3 / 4;
+        object-fit: cover;
+        border: 1px solid var(--cpd-color-border-interactive-secondary);
+        border-radius: 6px;
+    }
+}
+
+.mx_DocumentVault_buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cpd-space-3x);
+}
+
+/* A document waiting to be sent: its name, the start of its text, and the room it goes to */
+.mx_DocumentVault_draft {
+    max-width: 640px;
+    padding: var(--cpd-space-4x) 0;
+    border-bottom: 1px solid var(--cpd-color-separator-primary);
+
+    &:last-child {
+        margin-bottom: var(--cpd-space-4x);
+    }
+}
+
+.mx_DocumentVault_draftName {
+    font: var(--cpd-font-body-md-semibold);
+    overflow-wrap: anywhere;
+}
+
+.mx_DocumentVault_draftText {
+    color: var(--cpd-color-text-secondary);
+    font: var(--cpd-font-body-sm-regular);
+    margin: var(--cpd-space-1x) 0 var(--cpd-space-2x);
+}
+
+.mx_DocumentVault_busy,
+.mx_DocumentVault_notice {
+    margin-top: var(--cpd-space-4x);
+    color: var(--cpd-color-text-secondary);
+}
