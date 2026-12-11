@@ -83,6 +83,8 @@ jobs:
               with:
                   name: installers-${{ matrix.name }}
                   path: out/*
+                  # Only until the release job attaches them to the release; stored artifacts are billed
+                  retention-days: 1
                   if-no-files-found: error
 
     # The Android app wraps the web app the Linux build made, in the Capacitor shell under apps/mobile/
@@ -124,6 +126,8 @@ jobs:
               with:
                   name: installers-android
                   path: out/*
+                  # Only until the release job attaches them to the release; stored artifacts are billed
+                  retention-days: 1
                   if-no-files-found: error
 
     release:
