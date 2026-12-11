@@ -25,11 +25,11 @@ import { useMatrixClientContext } from "../../contexts/MatrixClientContext";
 import defaultDispatcher from "../../dispatcher/dispatcher";
 import { Action } from "../../dispatcher/actions";
 import { type ViewRoomPayload } from "../../dispatcher/payloads/ViewRoomPayload";
-import ContentMessages from "../../ContentMessages";
 import AccessibleButton from "../../components/views/elements/AccessibleButton";
 import Field from "../../components/views/elements/Field";
 import { readDocumentText, readPagesText } from "./readDocumentText";
 import { jpegPagesToPdf, photoToJpegPage } from "./scanToPdf";
+import { sendDocument } from "./sendDocument";
 import { suggestRoom } from "./suggestRoom";
 import {
     VAULT_SPACE_NAME,
@@ -225,17 +225,7 @@ export function VaultPage(): JSX.Element {
                     byName.set(name.toLowerCase(), roomId);
                 }
                 await ensureEncrypted(client, roomId);
-                await ContentMessages.sharedInstance().sendContentToRoom(
-                    draft.file,
-                    roomId,
-                    undefined,
-                    client,
-                    undefined,
-                    undefined,
-                    undefined,
-                    undefined,
-                    draft.text,
-                );
+                await sendDocument(client, roomId, draft.file, draft.text);
                 sentTo.add(name);
                 left.shift();
                 setDrafts([...left]);

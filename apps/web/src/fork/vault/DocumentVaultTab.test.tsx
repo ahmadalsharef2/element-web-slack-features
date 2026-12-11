@@ -13,11 +13,11 @@ import { type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MatrixClientContext from "../../contexts/MatrixClientContext";
-import ContentMessages from "../../ContentMessages";
 import { ModuleApi } from "../../modules/Api";
 import { MatrixClientPeg } from "../../MatrixClientPeg";
 import { VAULT_TAB, VaultPage, registerDocumentVaultTab, scanFileName } from "./DocumentVaultTab";
 import { readDocumentText, readPagesText } from "./readDocumentText";
+import { sendDocument } from "./sendDocument";
 import { jpegPagesToPdf, photoToJpegPage } from "./scanToPdf";
 import { createVaultRoom, createVaultSpace, ensureEncrypted, findVaultSpace, vaultRooms } from "./vaultRooms";
 
@@ -31,6 +31,7 @@ vi.mock("./vaultRooms", async (importOriginal) => ({
 }));
 vi.mock("./readDocumentText", () => ({ readDocumentText: vi.fn(), readPagesText: vi.fn() }));
 vi.mock("./scanToPdf", () => ({ photoToJpegPage: vi.fn(), jpegPagesToPdf: vi.fn() }));
+vi.mock("./sendDocument", () => ({ sendDocument: vi.fn() }));
 
 const room = (roomId: string, name: string): Room => ({ roomId, name }) as Room;
 const SPACE = room("!vault", "Document Vault");
@@ -46,8 +47,7 @@ describe("<VaultPage />", () => {
         vi.mocked(findVaultSpace).mockReturnValue(SPACE);
         vi.mocked(vaultRooms).mockReturnValue([RENT, TAX]);
         vi.mocked(ensureEncrypted).mockResolvedValue(undefined);
-        send = vi.fn().mockResolvedValue(undefined);
-        vi.spyOn(ContentMessages, "sharedInstance").mockReturnValue({ sendContentToRoom: send } as any);
+        send = vi.mocked(sendDocument).mockResolvedValue(undefined);
         vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:page", revokeObjectURL: vi.fn() }));
     });
 
@@ -98,28 +98,8 @@ describe("<VaultPage />", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
         await screen.findByText("Sent to Steuer, Miete");
-        expect(send).toHaveBeenCalledWith(
-            tax,
-            "!tax",
-            undefined,
-            client,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            "Ihr Steuerbescheid 2025",
-        );
-        expect(send).toHaveBeenCalledWith(
-            rent,
-            "!rent",
-            undefined,
-            client,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            "Mieterhöhung zum 1. Januar",
-        );
+        expect(send).toHaveBeenCalledWith(client, "!tax", tax, "Ihr Steuerbescheid 2025");
+        expect(send).toHaveBeenCalledWith(client, "!rent", rent, "Mieterhöhung zum 1. Januar");
         expect(ensureEncrypted).toHaveBeenCalledWith(client, "!tax");
     });
 

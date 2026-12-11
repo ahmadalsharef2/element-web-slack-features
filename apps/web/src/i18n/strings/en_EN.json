@@ -944,6 +944,7 @@
         "new_room_name": "Name of the new category",
         "no_categories": "No categories yet. Sending the first document creates one.",
         "no_text": "No text found",
+        "not_sent": "%(name)s was not sent",
         "page": "Page %(number)s",
         "reading": "Reading text… %(done)s of %(total)s",
         "remove_page": "Remove page %(number)s",
@@ -955,6 +956,7 @@
         "sending": "Sending…",
         "sent": "Sent to %(rooms)s",
         "title": "Document Vault",
+        "too_large": "%(name)s is larger than the server allows (%(limit)s)",
         "upload_description": "Add files of any kind"
     },
     "document_viewer": {
